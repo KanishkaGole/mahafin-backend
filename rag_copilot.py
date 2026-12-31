@@ -28,7 +28,6 @@ class MaharashtraFiscalCopilot:
         q_emb = np.array(res.embeddings[0].values, dtype="float32")
         q_emb = (q_emb / np.linalg.norm(q_emb)).reshape(1, -1)
 
-        # Dynamically truncate or pad to match the index dimension if needed
         idx_dim = self.index.d
         if q_emb.shape[1] != idx_dim:
             if q_emb.shape[1] > idx_dim:
@@ -76,8 +75,15 @@ class MaharashtraFiscalCopilot:
         }
 
         sys_inst = (
-            f"You are an unbiased Maharashtra Fiscal Policy Copilot. {persona_rules.get(persona, persona_rules['Citizen'])}\n"
-            f"Ground every claim strictly in the provided context. Always include inline citations like (Source: filename, p. X)."
+            f"You are an unbiased Maharashtra Fiscal Policy Copilot. {persona_rules.get(persona, persona_rules['Citizen'])}\n\n"
+            "GROUNDING RULES:\n"
+            "Apply this Two-Tier Grounding system strictly:\n"
+            "1. Tier 1 (Maharashtra Budget, Schemes, Multipliers, Forecasts): Ground strictly in the provided Phase-2 context and PDF excerpts. "
+            "Cite official PDFs cleanly AT THE END OF THE PARAGRAPH as '[PRS Budget Brief, p. X]' or '[MH Economic Survey, p. X]'. Refer to Phase-2 model numbers as '[Phase-2 Econometric Model]' once per paragraph. DO NOT repeat source tags after every single sentence.\n"
+            "2. Tier 2 (General Civics & Macro Concepts): If the query asks a general factual question not present in the files (e.g. general constitutional roles, 'Who is the President?', 'What is FRBM?', 'How is a state budget passed?'), answer accurately and concisely using verified general knowledge, ending the sentence or section with '[General Civics Context]'.\n\n"
+            "FORMATTING RULES:\n"
+            "- Keep responses tight, concise, and clean (strict maximum of 180-220 words total).\n"
+            "- Avoid walls of text. Use clean Markdown bolding (e.g., **₹26,500 Cr**) and crisp bullet points."
         )
 
         resp = self.client.models.generate_content(
@@ -95,12 +101,12 @@ class MaharashtraFiscalCopilot:
         context = self._format_context(retrieved)
 
         sys_inst = (
-            "You are a strictly neutral public finance fact-checker eliminating left-vs-right political spin. "
+            "You are a strictly neutral public finance fact-checker eliminating political spin. "
             "Analyze the user's headline or debate topic using ONLY the provided context. "
-            "Output ONLY valid JSON with exactly these 3 keys:\n"
-            "1. 'welfare_argument': The strongest economic/social case supporting the welfare/subsidy side (2-3 crisp sentences).\n"
-            "2. 'fiscal_prudence_argument': The strongest economic/debt-sustainability case supporting fiscal restraint/capex (2-3 crisp sentences).\n"
-            "3. 'what_the_numbers_say': Objective reality check combining our Phase-2 econometric outputs and exact PDF/page citations."
+            "Output ONLY valid, clean JSON with exactly these 3 keys with NO raw markdown formatting artifacts (no backticks, etc.):\n"
+            "1. 'welfare_argument': The strongest economic/social case supporting the welfare/subsidy side (exactly 2-3 crisp, non-repetitive sentences).\n"
+            "2. 'fiscal_prudence_argument': The strongest economic/debt-sustainability case supporting fiscal restraint/capex (exactly 2-3 crisp, non-repetitive sentences).\n"
+            "3. 'what_the_numbers_say': Objective reality check combining our Phase-2 econometric outputs and exact PDF/page citations (exactly 2-3 crisp, non-repetitive sentences with clean inline citations like [PRS Budget Brief, p. X] or [Phase-2 Econometric Model])."
         )
 
         resp = self.client.models.generate_content(
@@ -111,7 +117,7 @@ class MaharashtraFiscalCopilot:
                 response_mime_type="application/json",
                 temperature=0.1
             )
-        )
+        ) 
         return json.loads(resp.text), retrieved
 
     def generate_policy_memo(self, sim_results_dict):
@@ -130,5 +136,5 @@ class MaharashtraFiscalCopilot:
                 system_instruction=sys_inst,
                 temperature=0.25
             )
-        )
+        ) 
         return resp.text
